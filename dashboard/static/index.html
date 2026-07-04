@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Pipeline Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117; --card: #181b24; --border: #2a2f3d;
+    --fg: #e6e9f0; --muted: #8b93a7; --accent: #5eb0ff; --ok: #4ade80; --err: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--fg);
+         font: 14px/1.5 ui-sans-serif, "Noto Sans TC", system-ui, sans-serif; padding: 20px; }
+  h1 { font-size: 18px; margin-bottom: 4px; }
+  #meta { color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+  #grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+           padding: 12px 14px; min-height: 90px; overflow: hidden; }
+  .panel h2 { font-size: 12px; font-weight: 600; color: var(--muted);
+              text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+  .stat-value { font-size: 30px; font-weight: 700; color: var(--accent); }
+  .stat-sub { font-size: 11px; color: var(--muted); }
+  svg { width: 100%; height: 140px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border);
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+  th { color: var(--muted); font-weight: 500; }
+  .ok { color: var(--ok); } .error { color: var(--err); } .running { color: var(--accent); }
+  .logs { font: 11px/1.6 ui-monospace, monospace; color: var(--muted);
+          max-height: 160px; overflow-y: auto; white-space: pre-wrap; }
+  .empty { color: var(--muted); font-size: 12px; padding: 12px 0; }
+  @media (max-width: 900px) { #grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<h1 id="title">Dashboard</h1>
+<div id="meta"></div>
+<div id="grid"></div>
+<script>
+const $grid = document.getElementById('grid');
+const fmt = (v, spec) => {
+  if (v == null) return '—';
+  const m = /\.(\d+)f/.exec(spec || '.3f');
+  return Number(v).toFixed(m ? +m[1] : 3);
+};
+const ts = t => new Date(t * 1000).toLocaleTimeString('en-GB');
+
+function lineSVG(points) {
+  if (!points.length) return '<div class="empty">no data</div>';
+  const vs = points.map(p => p.value);
+  const xs = points.map((p, i) => p.step ?? i);
+  const [vmin, vmax] = [Math.min(...vs), Math.max(...vs)];
+  const [xmin, xmax] = [Math.min(...xs), Math.max(...xs)];
+  const W = 400, H = 140, P = 26;
+  const sx = x => P + (xmax === xmin ? 0.5 : (x - xmin) / (xmax - xmin)) * (W - 2 * P);
+  const sy = v => H - P + (vmax === vmin ? -0.5 : -(v - vmin) / (vmax - vmin)) * (H - 2 * P) * (vmax === vmin ? 1 : 1);
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${sx(xs[i]).toFixed(1)},${sy(p.value).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <text x="4" y="14" fill="var(--muted)" font-size="10">${vmax.toPrecision(4)}</text>
+    <text x="4" y="${H - 6}" fill="var(--muted)" font-size="10">${vmin.toPrecision(4)}</text>
+    <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  </svg>`;
+}
+
+async function j(url) { const r = await fetch(url); if (!r.ok) throw new Error(url); return r.json(); }
+
+async function renderPanel(p) {
+  const div = document.createElement('div');
+  div.className = 'panel';
+  div.style.gridColumn = `span ${Math.min(p.width || 1, 4)}`;
+  div.innerHTML = `<h2>${p.title || p.type}</h2><div class="body"><div class="empty">…</div></div>`;
+  const body = div.querySelector('.body');
+  try {
+    if (p.type === 'stat' || p.type === 'line') {
+      const d = await j(`/api/series?stage=${p.stage}&metric=${p.metric}&run=${p.run || 'latest'}`);
+      if (p.type === 'stat') {
+        const last = d.points.at(-1);
+        body.innerHTML = `<div class="stat-value">${fmt(last?.value, p.format)}${p.suffix || ''}</div>
+          <div class="stat-sub">${d.run} · ${d.points.length} pts</div>`;
+      } else {
+        body.innerHTML = lineSVG(d.points) + `<div class="stat-sub">${d.run}</div>`;
+      }
+    } else if (p.type === 'runs') {
+      const runs = (await j('/api/runs')).filter(r => !p.stages || p.stages.includes(r.stage));
+      body.innerHTML = runs.length ? `<table><tr><th>stage</th><th>run</th><th>status</th><th>last</th></tr>` +
+        runs.slice(0, p.limit || 10).map(r =>
+          `<tr><td>${r.stage}</td><td>${r.run_id}</td>
+           <td class="${r.status}">${r.status}</td><td>${ts(r.last_ts)}</td></tr>`).join('') +
+        '</table>' : '<div class="empty">no runs</div>';
+    } else if (p.type === 'skills') {
+      const skills = await j('/api/skills');
+      body.innerHTML = skills.length ? `<table><tr><th>skill</th><th>status</th><th>verified</th></tr>` +
+        skills.map(s =>
+          `<tr><td>${s.name}</td>
+           <td class="${s.status === 'verified' ? 'ok' : 'running'}">${s.status}</td>
+           <td>${s.verified_at || '—'}</td></tr>`).join('') +
+        '</table>' : '<div class="empty">no skills</div>';
+    } else if (p.type === 'logs') {
+      const d = await j(`/api/logs?stage=${p.stage}&run=${p.run || 'latest'}&limit=${p.limit || 20}`);
+      body.innerHTML = `<div class="logs">` + (d.logs.map(l =>
+        `${ts(l.ts)}  ${l.message}`).join('\n') || 'no logs') + `</div>`;
+    }
+  } catch (e) { body.innerHTML = `<div class="empty">${e.message}</div>`; }
+  return div;
+}
+
+let timer = null;
+async function refresh() {
+  const cfg = await j('/api/config');
+  document.getElementById('title').textContent = cfg.title || 'Dashboard';
+  document.getElementById('meta').textContent =
+    `更新 ${new Date().toLocaleTimeString('en-GB')} · 每 ${cfg.refresh_seconds || 5}s · 設定：dashboard/dashboard.yaml`;
+  const panels = await Promise.all((cfg.panels || []).map(renderPanel));
+  $grid.replaceChildren(...panels);
+  clearTimeout(timer);
+  timer = setTimeout(refresh, (cfg.refresh_seconds || 5) * 1000);
+}
+refresh().catch(e => { document.getElementById('meta').textContent = '載入失敗：' + e.message; });
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+services:
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    container_name: agent-dashboard
+    ports:
+      - "8600:8600"
+    volumes:
+      - ./runs:/app/runs:ro                 # 只讀事件檔，管線在主機或其他容器寫入
+      - ./dashboard/dashboard.yaml:/app/dashboard/dashboard.yaml:ro
+    restart: unless-stopped

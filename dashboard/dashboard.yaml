@@ -1,0 +1,40 @@
+# 儀錶板設定：改這個檔就能增刪/調整面板，前端每次刷新會重讀。
+#
+# panel 類型：
+#   stat  — 顯示某 metric 最新值（stage, metric, run=latest, format, suffix）
+#   line  — 折線圖（stage, metric, run=latest）
+#   runs  — 所有 run 的總表（可用 stages 過濾）
+#   logs  — 某 run 的 log 尾巴（stage, run=latest, limit）
+# 每個 panel 可加 width: 1..4（預設 1，網格共 4 欄）。
+
+title: "ML → LLM → Agent → Product Pipeline"
+refresh_seconds: 5
+
+panels:
+  # ── 總覽列 ────────────────────────────────
+  - {type: stat, title: "ML val_acc",        stage: ml,      metric: val_acc,    format: ".3f"}
+  - {type: stat, title: "LLM eval_acc",      stage: llm,     metric: eval_acc,   format: ".2f"}
+  - {type: stat, title: "Skill val_score",   stage: agent,   metric: val_score,  format: ".3f"}
+  - {type: stat, title: "Publish exit code", stage: product, metric: publish_exit, format: ".0f"}
+
+  # ── Stage 1: ML/DL ───────────────────────
+  - {type: line, title: "ML — train_loss",   stage: ml,  metric: train_loss, width: 2}
+  - {type: line, title: "ML — val_acc",      stage: ml,  metric: val_acc,    width: 2}
+
+  # ── Stage 2: LLM ─────────────────────────
+  - {type: line, title: "LLM — latency (s)", stage: llm, metric: latency_s,  width: 2}
+  - {type: line, title: "LLM — tok/s",       stage: llm, metric: tok_per_s,  width: 2}
+
+  # ── Stage 3: Agent (SkillOpt) ────────────
+  - {type: line, title: "SkillOpt — val_score",       stage: agent, metric: val_score,       width: 2}
+  - {type: line, title: "SkillOpt — candidate_score", stage: agent, metric: candidate_score, width: 2}
+
+  # ── Loop 引擎（loop engineering）──────────
+  - {type: stat, title: "Loop goal met",      stage: loop, metric: goal_met,   format: ".0f"}
+  - {type: stat, title: "Loop iterations",    stage: loop, metric: iterations, format: ".0f"}
+  - {type: line, title: "Loop — goal_value 收斂", stage: loop, metric: goal_value, width: 2}
+
+  # ── Stage 4 + 治理 + 全部 run ─────────────
+  - {type: skills, title: "Skill 治理（candidate → verified）", width: 2}
+  - {type: logs, title: "LLM eval logs",  stage: llm, limit: 12, width: 2}
+  - {type: runs, title: "All runs", width: 4}

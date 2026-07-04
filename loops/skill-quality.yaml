@@ -1,0 +1,27 @@
+# Loop 規格範例：反覆煉 demo-skill，直到 val_score 達標（dry-run 示範）。
+# 概念：goal 可驗證（讀 runs/ 的 metric，不信自評）＋ 四道硬護欄缺一不可跑。
+#
+# 跑：agent loop loops/skill-quality.yaml
+# 真跑版：把 step 的 --dry-run 拿掉、target 調成你的驗收線。
+
+name: skill-quality
+description: 煉 demo-skill 直到 SkillOpt val_score >= target
+
+goal:
+  stage: agent          # 去 runs/agent/ 讀
+  metric: val_score     # 讀這個 metric 的最新值
+  op: ">="
+  target: 0.6
+
+step:                   # 每輪迭代執行的指令（cwd = 專案根）
+  - .venv/bin/python
+  - pipeline/03_agent/run_skillopt.py
+  - --skill-name
+  - demo-skill
+  - --dry-run
+
+guards:                 # 四道硬護欄，缺一 loop_runner 直接拒跑
+  max_iters: 5          # 硬迭代上限
+  max_minutes: 10       # 時間預算
+  patience: 3           # 連續 3 輪無進展即停（no-progress detection）
+  max_step_failures: 2  # 斷路器：step 連續失敗 2 次即停

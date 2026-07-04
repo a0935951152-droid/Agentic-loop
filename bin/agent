@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# agent — 管線一鍵 CLI（bin/misa 思想：一個入口、用途分開命名，不把示範和真跑混在一起）
+# 用法：export PATH="$HOME/Agent/bin:$PATH" 後直接打 `agent`
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+PY=.venv/bin/python
+
+case "${1:-help}" in
+  setup)     make setup ;;
+  demo)      make demo ;;                                  # 四段 dry-run，餵儀錶板
+  ml)        shift; $PY pipeline/01_ml/train_demo.py "$@" ;;
+  llm)       shift; $PY pipeline/02_llm/eval_llm.py "$@" ;;            # 真打端點；--gate 0.75 加品質門
+  skill)     shift; $PY pipeline/03_agent/run_skillopt.py "$@" ;;      # --skill-name X [--dry-run]
+  check)     shift; $PY pipeline/04_product/publish.py --check-only --skill "$@" ;;
+  loop)      shift; $PY pipeline/05_loop/loop_runner.py --spec "${1:-loops/skill-quality.yaml}" ;;  # 目標迴圈
+
+  promote)   shift; $PY pipeline/04_product/publish.py --promote --skill "$@" ;;   # 人工拍板
+  publish)   shift; $PY pipeline/04_product/publish.py --skill "$1" --repo "$2" ;; # 需 verified
+  dashboard) make dashboard ;;
+  status)
+    echo "── runs ──"
+    curl -sf localhost:8600/api/runs | $PY -c "
+import json,sys
+for r in json.load(sys.stdin)[:8]:
+    print(f\"{r['stage']:8} {r['run_id']}  {r['status']}\")" || echo "(dashboard 沒開：agent dashboard)"
+    echo "── skills ──"
+    curl -sf localhost:8600/api/skills | $PY -c "
+import json,sys
+for s in json.load(sys.stdin):
+    print(f\"{s['name']:20} {s['status']} {s.get('verified_at','')}\")" 2>/dev/null || true
+    command -v nvidia-smi >/dev/null && { echo "── GPU 0 ──"; nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader | head -1; } ;;
+  *)
+    grep -E '^\s+[a-z|]+\)' "$0" | sed 's/).*#/  —/;s/;;//' ;;
+esac

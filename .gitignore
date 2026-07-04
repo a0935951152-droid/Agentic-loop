@@ -1,0 +1,6 @@
+.venv/
+runs/
+__pycache__/
+*.pyc
+*.npy
+pipeline/03_agent/work/

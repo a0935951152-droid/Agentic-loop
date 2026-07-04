@@ -1,0 +1,7 @@
+# 管線 + 儀錶板共用（.venv）
+numpy
+pyyaml
+fastapi
+uvicorn[standard]
+# Stage 3：SkillOpt（microsoft/SkillOpt，Python 3.10+）
+skillopt

@@ -1,0 +1,35 @@
+# SkillOpt 本機 config 範本：optimizer / target 都走 ~/llm 的 llama.cpp
+# OpenAI 相容端點（qwen_chat backend 就是通用的 OpenAI-compatible chat 後端）。
+#
+# 用法：
+#   .venv/bin/python pipeline/03_agent/run_skillopt.py --skill-name my-skill \
+#       --env searchqa --config pipeline/03_agent/configs/local_llamacpp.yaml
+# 任何鍵都能用 --skillopt-args "--batch_size 8 ..." 覆蓋。
+#
+# 注意：
+# - model 名稱要對上 llama-swap 裡的名字。
+# - 1080 Ti 只有 11GB，optimizer 建議選推理較強的模型；太慢可把 optimizer
+#   換成雲端 backend（claude / azure_openai），target 留本機。
+# - 跑前確認 GPU 0 空著：nvidia-smi
+
+model_backend: qwen_chat
+optimizer_model: qwen3            # ← 改成 llama-swap 中的模型名
+target_model: qwen3               # ← 同上（可跟 optimizer 不同）
+
+qwen_chat_base_url: http://localhost:8080/v1
+qwen_chat_api_key: none
+qwen_chat_temperature: 0.7
+qwen_chat_timeout_seconds: 300
+qwen_chat_max_tokens: 2048
+qwen_chat_enable_thinking: false
+
+# 訓練規模（先小跑驗證，再加大）
+batch_size: 4
+num_epochs: 1
+workers: 2
+limit: 20                          # 每個 split 最多取幾筆樣本
+seed: 0
+
+split_mode: ratio
+split_ratio: 0.5
+split_seed: 0
